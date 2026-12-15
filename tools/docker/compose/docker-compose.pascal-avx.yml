@@ -1,0 +1,45 @@
+# Strata on Pascal (GTX 10 series, sm_61) / older cards, and on CPUs without
+# AVX2: the seed image carries a custom AVX-floor engine (sm_61) plus the
+# q4_lite shape, seeded into the components mount on first start.
+# Whole guide: docs/DEPLOY-PASCAL-AVX.md
+#
+#   cp .env.example .env        # then edit: the API key, the ports, the folders
+#   docker compose -f docker-compose.pascal-avx.yml up -d
+#   docker compose -f docker-compose.pascal-avx.yml logs -f
+#
+# The components mount MUST be a bind mount that starts empty - a named
+# volume would arrive pre-filled with the stock engine and the image's seed
+# step would never run.
+services:
+  strata-pascal-avx:
+    image: ${STRATA_IMAGE:-id0ntplaygam3s/strata-pascal-avx:0.2.31-eng0.1.79}
+    container_name: strata-pascal-avx
+    restart: unless-stopped
+    ports:
+      - "${STRATA_BIND:-0.0.0.0}:${STRATA_PORT:-3070}:8080"     # 127.0.0.1 = this computer only. 0.0.0.0 = your network: keep the API key then. 3070 = the reference machine's port (llama-swap and friends often hold 8080/3072).
+    environment:
+      FAMILY: ${FAMILY:-qwen4-35b-a3b}
+      MODEL: ${MODEL:-UD-Q4_K_XL}
+      MODEL_PATH: ${MODEL_PATH:-/models}            # the GGUF folder, mounted below
+      CONTEXT: ${CONTEXT:-128k}
+      KV: ${KV:-int8}                               # int8 | q4_0 | k8v4 | fp16 (conversation memory format)
+      VISION: ${VISION:-on}                         # on: needs mmproj-BF16.gguf in the models folder
+      PARALLEL: ${PARALLEL:-1}
+      TUNE: ${TUNE:-skip}
+      DRAFTING: ${DRAFTING:-auto}                   # auto | mtp | dflash2 | off
+      API_KEY: ${API_KEY:-}                         # empty: made on the first start; docker exec strata-pascal-avx strata launch --show-key
+    volumes:
+      - ${STRATA_COMPONENTS_DIR:-./components}:/opt/strata/components   # bind mount; starts empty, the image seeds it once
+      - ${STRATA_DATA_DIR:-./data}:/data                                # the ~24 GB pack built from the GGUFs, presets, tuning, the key
+      - ${STRATA_MODELS_DIR:-./models/qwen4}:/models:ro                 # the GGUF files (see the deploy doc for what to download)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all                     # or: device_ids: ["0"]
+              capabilities: [gpu]
+    ulimits:
+      memlock: { soft: -1, hard: -1 }        # the engine pins tens of GB of RAM
+    shm_size: 2gb
+    stop_grace_period: 2m                    # the model drains and unloads on docker stop
