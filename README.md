@@ -9,7 +9,7 @@
 <p align="center">Chat, code and work with images, locally.</p>
 
 <p align="center">
-  <a href="#models">Models</a> · <a href="#install"><b>Install</b></a> ·
+  <a href="#about-this-fork"><b>About this fork</b></a> · <a href="#models">Models</a> · <a href="#install"><b>Install</b></a> ·
   <a href="#hardware">Hardware</a> · <a href="#tools">Tools</a> ·
   <a href="#help">Help</a> · <a href="#support-strata">Support</a>
 </p>
@@ -24,6 +24,50 @@
 <p align="center"><sub><b>English</b> · <a href="docs/lang/README.zh-CN.md">简体中文</a> · <a href="docs/lang/README.ja.md">日本語</a> · <a href="docs/lang/README.de.md">Deutsch</a> · <a href="docs/lang/README.fr.md">Français</a> · <a href="docs/lang/README.es.md">Español</a> · <a href="docs/lang/README.pt-BR.md">Português</a> · <a href="docs/lang/README.pl.md">Polski</a></sub></p>
 
 **Free, open source, and yours to run.** Use Strata on your desktop or with your favorite coding tools. No account needed.
+
+## About this fork
+
+This repository is a fork of
+[almirjakubaitis/Strata-avx-sse4.2](https://github.com/almirjakubaitis/Strata-avx-sse4.2)
+(itself a fork of [Niko1221/Strata](https://github.com/Niko1221/Strata), MIT),
+with one addition: a turnkey disaster-recovery path for running Strata on
+older hardware — NVIDIA Pascal-generation GPUs (GTX 10 series, compute
+capability sm_61) and CPUs without AVX2.
+
+**Why.** Stock Strata engine packages assume a newer GPU driver floor
+(575.51) and AVX2-class CPUs. On a machine with, say, a GTX 1080 on driver
+550.142 and an AVX-only CPU, the stock engine is refused or fails to load.
+The `STRATA_ISA_FLOOR` recipe from almirjakubaitis showed how to build
+engine packages for older instruction sets; this fork carries that recipe
+and adds the last mile — a tested engine-and-shape package pair, a
+driver-floor patch, and a self-seeding Docker image — so that a fresh
+machine is one pull plus one `compose up` away from a working server.
+
+**How.**
+
+1. **ISA-floor recipe** (credited upstream): `STRATA_ISA_FLOOR=avx` with
+   `ARCHS=61` CUDA engine recipes. CI builds the engine packages;
+   `tools/packaging/shape_build.sh` builds the `q4_lite` KV-shape package
+   locally.
+2. **Driver-floor patch:** `min_driver` in `engine-component.json` is
+   lowered from 575.51 to 550.142 — that file only.
+3. **Seed image** `id0ntplaygam3s/strata-pascal-avx:0.2.31-eng0.1.79`
+   (Docker Hub, public): the stock Strata app (0.2.31, cuda12) plus the
+   custom engine and shape baked into `/opt/strata-seed`. On first start it
+   seeds `/opt/strata/components` from there when that mount is empty, then
+   execs the stock entrypoint. A named volume arrives pre-filled from the
+   image, so the seed only fires for an empty bind mount — by design.
+4. **Deploy kit:** `tools/docker/compose/docker-compose.pascal-avx.yml`
+   (with `.env.example`) and the guide
+   [`docs/DEPLOY-PASCAL-AVX.md`](docs/DEPLOY-PASCAL-AVX.md): GGUF sourcing
+   (Unsloth `Qwen4-35B-A3B-GGUF`, `UD-Q4_K_XL`, exact filenames and sizes),
+   deployment and verification steps, and the full from-source rebuild
+   path. Model files are deliberately not shipped in the image.
+
+**Provenance.** Niko1221/Strata (MIT, upstream) →
+almirjakubaitis/Strata-avx-sse4.2 (`STRATA_ISA_FLOOR` recipe) → this fork
+(Pascal/AVX seed kit). Verified live on the reference machine (GTX 1080,
+AVX-only CPU, driver 550.142): chat and vision, ~39 tok/s decode.
 
 ## Models
 
